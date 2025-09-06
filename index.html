@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>古典的テニスゲーム</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #000;
+            color: white;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        #gameCanvas {
+            border: 2px solid white;
+            background-color: #000;
+        }
+        
+        #scoreBoard {
+            font-size: 24px;
+            margin: 10px 0;
+        }
+        
+        #instructions {
+            margin: 10px 0;
+            text-align: center;
+            font-size: 14px;
+        }
+        
+        #startButton {
+            padding: 10px 20px;
+            font-size: 16px;
+            background-color: white;
+            color: black;
+            border: none;
+            cursor: pointer;
+            margin: 10px;
+        }
+        
+        #startButton:hover {
+            background-color: #ccc;
+        }
+    </style>
+</head>
+<body>
+    <h1>古典的テニスゲーム</h1>
+    <div id="scoreBoard">あなた: 0 | AI: 0</div>
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
+    <div id="instructions">
+        <p>W/Sキー または ↑/↓キーで操作</p>
+        <p>スペースキーでポーズ</p>
+    </div>
+    <button id="startButton">ゲーム開始</button>
+    
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreBoard = document.getElementById('scoreBoard');
+        const startButton = document.getElementById('startButton');
+        
+        let gameRunning = false;
+        let gamePaused = false;
+        
+        const game = {
+            player1: {
+                x: 20,
+                y: canvas.height / 2 - 50,
+                width: 10,
+                height: 100,
+                speed: 5,
+                score: 0,
+                upPressed: false,
+                downPressed: false
+            },
+            player2: {
+                x: canvas.width - 30,
+                y: canvas.height / 2 - 50,
+                width: 10,
+                height: 100,
+                speed: 5,
+                score: 0,
+                upPressed: false,
+                downPressed: false
+            },
+            ball: {
+                x: canvas.width / 2,
+                y: canvas.height / 2,
+                radius: 8,
+                speedX: 8,
+                speedY: 6,
+                maxSpeed: 16
+            }
+        };
+        
+        function drawRect(x, y, width, height, color = 'white') {
+            ctx.fillStyle = color;
+            ctx.fillRect(x, y, width, height);
+        }
+        
+        function drawCircle(x, y, radius, color = 'white') {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        function drawDashedLine() {
+            ctx.strokeStyle = 'white';
+            ctx.setLineDash([10, 10]);
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        
+        function updateGame() {
+            if (!gameRunning || gamePaused) return;
+            
+            if (game.player1.upPressed && game.player1.y > 0) {
+                game.player1.y -= game.player1.speed;
+            }
+            if (game.player1.downPressed && game.player1.y < canvas.height - game.player1.height) {
+                game.player1.y += game.player1.speed;
+            }
+            
+            updateAI();
+            
+            game.ball.x += game.ball.speedX;
+            game.ball.y += game.ball.speedY;
+            
+            if (game.ball.y <= game.ball.radius || game.ball.y >= canvas.height - game.ball.radius) {
+                game.ball.speedY = -game.ball.speedY;
+            }
+            
+            if (game.ball.x <= game.player1.x + game.player1.width + game.ball.radius &&
+                game.ball.y >= game.player1.y &&
+                game.ball.y <= game.player1.y + game.player1.height &&
+                game.ball.speedX < 0) {
+                
+                game.ball.speedX = -game.ball.speedX;
+                let relativeIntersectY = (game.player1.y + game.player1.height/2) - game.ball.y;
+                game.ball.speedY = -relativeIntersectY * 0.1;
+                
+                if (Math.abs(game.ball.speedX) < game.ball.maxSpeed) {
+                    game.ball.speedX *= 1.05;
+                }
+                if (Math.abs(game.ball.speedY) < game.ball.maxSpeed) {
+                    game.ball.speedY *= 1.05;
+                }
+            }
+            
+            if (game.ball.x >= game.player2.x - game.ball.radius &&
+                game.ball.y >= game.player2.y &&
+                game.ball.y <= game.player2.y + game.player2.height &&
+                game.ball.speedX > 0) {
+                
+                game.ball.speedX = -game.ball.speedX;
+                let relativeIntersectY = (game.player2.y + game.player2.height/2) - game.ball.y;
+                game.ball.speedY = -relativeIntersectY * 0.1;
+                
+                if (Math.abs(game.ball.speedX) < game.ball.maxSpeed) {
+                    game.ball.speedX *= 1.05;
+                }
+                if (Math.abs(game.ball.speedY) < game.ball.maxSpeed) {
+                    game.ball.speedY *= 1.05;
+                }
+            }
+            
+            if (game.ball.x < 0) {
+                game.player2.score++;
+                resetBall();
+            } else if (game.ball.x > canvas.width) {
+                game.player1.score++;
+                resetBall();
+            }
+            
+            updateScoreBoard();
+        }
+        
+        function updateAI() {
+            const ballCenterY = game.ball.y;
+            const paddleCenterY = game.player2.y + game.player2.height / 2;
+            const diff = ballCenterY - paddleCenterY;
+            const aiSpeed = 4.5;
+            
+            if (Math.abs(diff) > 5) {
+                if (diff > 0 && game.player2.y < canvas.height - game.player2.height) {
+                    game.player2.y += aiSpeed;
+                } else if (diff < 0 && game.player2.y > 0) {
+                    game.player2.y -= aiSpeed;
+                }
+            }
+        }
+        
+        function resetBall() {
+            game.ball.x = canvas.width / 2;
+            game.ball.y = canvas.height / 2;
+            game.ball.speedX = (Math.random() > 0.5 ? 1 : -1) * 8;
+            game.ball.speedY = (Math.random() - 0.5) * 12;
+        }
+        
+        function updateScoreBoard() {
+            scoreBoard.textContent = `あなた: ${game.player1.score} | AI: ${game.player2.score}`;
+        }
+        
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            drawDashedLine();
+            
+            drawRect(game.player1.x, game.player1.y, game.player1.width, game.player1.height);
+            drawRect(game.player2.x, game.player2.y, game.player2.width, game.player2.height);
+            
+            drawCircle(game.ball.x, game.ball.y, game.ball.radius);
+            
+            if (gamePaused) {
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.font = '48px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('一時停止', canvas.width / 2, canvas.height / 2);
+                ctx.textAlign = 'left';
+            }
+        }
+        
+        function gameLoop() {
+            updateGame();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        function startGame() {
+            gameRunning = true;
+            gamePaused = false;
+            startButton.textContent = 'リセット';
+            gameLoop();
+        }
+        
+        function resetGame() {
+            gameRunning = false;
+            gamePaused = false;
+            game.player1.score = 0;
+            game.player2.score = 0;
+            game.player1.y = canvas.height / 2 - 50;
+            game.player2.y = canvas.height / 2 - 50;
+            resetBall();
+            updateScoreBoard();
+            startButton.textContent = 'ゲーム開始';
+            draw();
+        }
+        
+        startButton.addEventListener('click', () => {
+            if (gameRunning) {
+                resetGame();
+            } else {
+                startGame();
+            }
+        });
+        
+        document.addEventListener('keydown', (e) => {
+            switch(e.code) {
+                case 'KeyW':
+                    game.player1.upPressed = true;
+                    break;
+                case 'KeyS':
+                    game.player1.downPressed = true;
+                    break;
+                case 'ArrowUp':
+                    e.preventDefault();
+                    game.player1.upPressed = true;
+                    break;
+                case 'ArrowDown':
+                    e.preventDefault();
+                    game.player1.downPressed = true;
+                    break;
+                case 'Space':
+                    e.preventDefault();
+                    if (gameRunning) {
+                        gamePaused = !gamePaused;
+                    }
+                    break;
+            }
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            switch(e.code) {
+                case 'KeyW':
+                    game.player1.upPressed = false;
+                    break;
+                case 'KeyS':
+                    game.player1.downPressed = false;
+                    break;
+                case 'ArrowUp':
+                    game.player1.upPressed = false;
+                    break;
+                case 'ArrowDown':
+                    game.player1.downPressed = false;
+                    break;
+            }
+        });
+        
+        resetGame();
+    </script>
+</body>
+</html>
